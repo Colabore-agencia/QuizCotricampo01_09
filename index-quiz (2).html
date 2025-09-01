@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz Farinha</title>
+  <meta name="description" content="Quiz Farinha — responda 5 perguntas e veja sua pontuação.">
+  <meta name="theme-color" content="#9e070e">
+  <style>
+    :root{
+      --vermelho:#9e070e;
+      --verde:#03893f;
+      --branco:#ffffff;
+      --escuro:rgba(0,0,0,.15);
+      --altura-header:96px;
+      --altura-footer:88px;
+      --raio:12px;
+      --ouro:#facc15;
+    }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;height:100%;background:var(--vermelho);color:var(--branco);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,"Helvetica Neue",Arial}
+    .page{min-height:100%;display:flex;flex-direction:column}
+    header,footer{position:fixed;left:0;right:0;background:var(--vermelho);display:flex;align-items:center;justify-content:center;z-index:10}
+    header{top:0;height:var(--altura-header);padding:8px 16px;border-bottom:1px solid var(--escuro)}
+    footer{bottom:0;height:var(--altura-footer);padding:8px 16px;border-top:1px solid var(--escuro)}
+    .logo-wrap{width:100%;max-width:560px;height:100%;display:flex;align-items:center;justify-content:center}
+    .logo-svg{width:100%;height:100%}
+    main{flex:1;padding:calc(var(--altura-header) + 16px) 16px calc(var(--altura-footer) + 16px);display:flex;align-items:center;justify-content:center}
+    .card{width:100%;max-width:620px;background:rgba(255,255,255,.06);backdrop-filter:saturate(120%) blur(4px);border:1px solid var(--escuro);border-radius:var(--raio);padding:22px;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+    .progresso{font-size:.95rem;opacity:.9;margin-bottom:8px;text-align:center}
+    .pergunta{font-size:1.35rem;line-height:1.3;margin:8px 0 16px;text-align:center}
+    .pontos{font-size:.95rem;opacity:.9;text-align:center;margin-bottom:12px}
+    .opcoes{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+    .opcao{position:relative;display:block;width:100%;background:var(--verde);color:var(--branco);padding:14px 16px;border-radius:10px;cursor:pointer;user-select:none;border:2px solid transparent;transition:transform .05s ease,border-color .15s ease;text-align:center;font-weight:600}
+    .opcao:hover{transform:translateY(-1px)}
+    .opcao[data-selected="true"]{outline:none;border-color:#ffffff}
+    .opcao input{position:absolute;opacity:0;pointer-events:none}
+    .controles{display:flex;gap:12px;margin-top:16px}
+    .controles button{flex:1;padding:14px 16px;border-radius:10px;font-size:1rem;font-weight:700;border:none;cursor:pointer;background:#ffffff;color:var(--vermelho)}
+    .btn-disabled{opacity:.6;cursor:not-allowed}
+    .resultado{display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center}
+    .placar{font-size:1.8rem;font-weight:800}
+    .premio{font-size:1.2rem;background:rgba(250,204,21,.15);border:1px solid rgba(250,204,21,.35);padding:10px 14px;border-radius:12px;display:inline-flex;align-items:center;gap:8px}
+    .premio .medal{font-size:1.5rem}
+    /* Fogos */
+    #fireworks{position:fixed;inset:0;pointer-events:none;z-index:20;display:none}
+    #fireworks.show{display:block}
+  </style>
+</head>
+<body>
+  <!-- Canvas para fogos -->
+  <canvas id="fireworks"></canvas>
+
+  <div class="page">
+    <header>
+      <div class="logo-wrap">
+        <!-- LOGO de cabeçalho (placeholder em SVG; troque pelo seu <img> se quiser) -->
+        <svg class="logo-svg" viewBox="0 0 600 120" xmlns="http://www.w3.org/2000/svg" aria-label="Logo do cabeçalho">
+          <rect width="600" height="120" fill="#9e070e"/>
+          <text x="300" y="68" fill="#fff" text-anchor="middle" font-size="56" font-family="Arial, Helvetica, sans-serif" font-weight="700">LOGO</text>
+        </svg>
+      </div>
+    </header>
+
+    <main>
+      <div class="card" role="region" aria-live="polite" aria-atomic="true">
+        <div class="progresso" id="progresso"></div>
+        <div class="pergunta" id="pergunta"></div>
+        <div class="pontos" id="pontos"></div>
+        <div class="opcoes" id="opcoes"></div>
+        <div class="controles" id="controles"></div>
+      </div>
+    </main>
+
+    <footer>
+      <div class="logo-wrap">
+        <!-- LOGO de rodapé (placeholder em SVG; troque pelo seu <img> se quiser) -->
+        <svg class="logo-svg" viewBox="0 0 600 120" xmlns="http://www.w3.org/2000/svg" aria-label="Logo do rodapé">
+          <rect width="600" height="120" fill="#9e070e"/>
+          <text x="300" y="68" fill="#fff" text-anchor="middle" font-size="40" font-family="Arial, Helvetica, sans-serif" font-weight="700">RODAPÉ</text>
+        </svg>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // ====== Quiz (acertar ganha pontos; não exibe gabarito) ======
+    const quiz = [
+      { text: '1 - Misturar farinha com água quente causa grumos?', points: 20, correctIndex: 0, options: [{ label:'Sim' }, { label:'Não' }] },
+      { text: '2 - Toda farinha de trigo contém glúten?',          points: 10, correctIndex: 0, options: [{ label:'Sim' }, { label:'Não' }] }, // Q2 = Sim
+      { text: '3 – Quantas gramas de farinha tem no pote?',        points: 40, correctIndex: 1, options: [{ label:'792 gramas' }, { label:'842 gramas' }, { label:'897 gramas' }, { label:'914 gramas' }] },
+      { text: '4 - Toda farinha de trigo é igual, independentemente da marca?', points: 10, correctIndex: 1, options: [{ label:'Sim' }, { label:'Não' }] },
+      { text: '5 - Dá pra fazer pão sem fermento?',                points: 20, correctIndex: 0, options: [{ label:'Sim' }, { label:'Não' }] }
+    ];
+
+    // ====== Prêmios por faixa ======
+    const premios = [
+      { max: 10,  texto: 'biscoito + livro de receita' },
+      { max: 30,  texto: 'um bloco de anotação' },
+      { max: 60,  texto: 'pano de prato' },
+      { max: 100, texto: '1 quilo de farinha' }
+    ];
+
+    let atual = 0;
+    const respostas = new Array(quiz.length).fill(null);
+    const progressoEl = document.getElementById('progresso');
+    const perguntaEl = document.getElementById('pergunta');
+    const pontosEl   = document.getElementById('pontos');
+    const opcoesEl   = document.getElementById('opcoes');
+    const controlesEl= document.getElementById('controles');
+
+    // ====== Fireworks ======
+    const fwCanvas = document.getElementById('fireworks');
+    const fctx = fwCanvas.getContext('2d');
+    let fwRAF = null, fwStart = 0;
+    const particles = [];
+
+    function resizeCanvas(){
+      fwCanvas.width = window.innerWidth;
+      fwCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function rand(min, max){ return Math.random() * (max - min) + min; }
+    function spawnFirework(){
+      const cx = rand(0.2, 0.8) * fwCanvas.width;
+      const cy = rand(0.2, 0.5) * fwCanvas.height;
+      const count = Math.floor(rand(50, 90));
+      const hue = Math.floor(rand(0,360));
+      for(let i=0; i<count; i++){ 
+        const angle = rand(0, Math.PI*2);
+        const speed = rand(1.2, 4.0);
+        particles.push({
+          x: cx, y: cy,
+          vx: Math.cos(angle)*speed,
+          vy: Math.sin(angle)*speed,
+          life: rand(0.9, 1.6),
+          age: 0,
+          size: rand(1.5, 3.2),
+          color: `hsl(${hue + rand(-20,20)}, 100%, ${rand(50,70)}%)`
+        });
+      }
+    }
+    function stepFireworks(ts){
+      if(!fwStart) fwStart = ts;
+      const dt = Math.min(0.033, (ts - (stepFireworks.last || ts)) / 1000);
+      stepFireworks.last = ts;
+
+      const ctx = fctx;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(0,0,fwCanvas.width, fwCanvas.height);
+      ctx.globalCompositeOperation = 'lighter';
+
+      if(Math.random() < 0.09) spawnFirework();
+
+      const gravity = 0.8;
+      for(let i=particles.length-1; i>=0; i--){
+        const p = particles[i];
+        p.age += dt;
+        if(p.age > p.life) { particles.splice(i,1); continue; }
+        p.vy += gravity*dt;
+        p.x += p.vx*60*dt;
+        p.y += p.vy*60*dt;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+      }
+
+      if(ts - fwStart < stepFireworks.duration){
+        fwRAF = requestAnimationFrame(stepFireworks);
+      } else {
+        stopFireworks();
+      }
+    }
+    function startFireworks(durationMs=4500){
+      stepFireworks.duration = durationMs;
+      fwStart = 0;
+      particles.length = 0;
+      fwCanvas.classList.add('show');
+      fctx.clearRect(0,0,fwCanvas.width,fwCanvas.height);
+      fwRAF = requestAnimationFrame(stepFireworks);
+    }
+    function stopFireworks(){
+      if(fwRAF) cancelAnimationFrame(fwRAF);
+      fwRAF = null;
+      fwCanvas.classList.remove('show');
+      fctx.clearRect(0,0,fwCanvas.width,fwCanvas.height);
+    }
+
+    // ====== Quiz render ======
+    function idSafe(str){ return str.toString().toLowerCase().replace(/[^\w]+/g,'-'); }
+
+    function render(){
+      progressoEl.textContent = `Pergunta ${atual+1} de ${quiz.length}`;
+      const item = quiz[atual];
+      perguntaEl.textContent = item.text;
+      pontosEl.textContent = `(${item.points} pontos)`;
+
+      opcoesEl.innerHTML = '';
+      item.options.forEach((opt, idx) => {
+        const wrap = document.createElement('label');
+        wrap.className = 'opcao';
+        wrap.setAttribute('role','button');
+        wrap.setAttribute('tabindex','0');
+        wrap.dataset.index = idx;
+
+        if(respostas[atual] === idx) wrap.dataset.selected = 'true';
+
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = `q${atual}`;
+        input.id   = `q${atual}-${idSafe(opt.label)}`;
+        input.value= idx;
+
+        if(respostas[atual] === idx) input.checked = true;
+
+        const text = document.createElement('span');
+        text.textContent = opt.label;
+
+        wrap.appendChild(input);
+        wrap.appendChild(text);
+
+        wrap.addEventListener('click', () => selecionar(idx));
+        wrap.addEventListener('keydown', (e)=>{
+          if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); selecionar(idx); }
+        });
+
+        opcoesEl.appendChild(wrap);
+      });
+
+      controlesEl.innerHTML = '';
+      if(atual > 0){
+        const prev = document.createElement('button');
+        prev.textContent = 'Anterior';
+        prev.addEventListener('click', ()=>{ atual--; render(); });
+        controlesEl.appendChild(prev);
+      }
+
+      if(atual < quiz.length - 1){
+        const next = document.createElement('button');
+        next.textContent = 'Próxima';
+        if(respostas[atual] === null) next.classList.add('btn-disabled');
+        next.addEventListener('click', ()=>{
+          if(respostas[atual] === null) return;
+          atual++; render();
+        });
+        controlesEl.appendChild(next);
+      }else{
+        const fim = document.createElement('button');
+        fim.textContent = 'Finalizar';
+        if(respostas[atual] === null) fim.classList.add('btn-disabled');
+        fim.addEventListener('click', ()=>{
+          if(respostas[atual] === null) return;
+          mostrarResultado();
+        });
+        controlesEl.appendChild(fim);
+      }
+    }
+
+    function selecionar(idx){
+      respostas[atual] = idx;
+      [...opcoesEl.children].forEach((el,i)=>{
+        if(i === idx) el.dataset.selected = 'true';
+        else delete el.dataset.selected;
+      });
+      [...controlesEl.children].forEach(btn=>btn.classList.remove('btn-disabled'));
+    }
+
+    function calcularPontuacao(){
+      let total = 0;
+      respostas.forEach((respIdx, qIdx)=>{
+        const q = quiz[qIdx];
+        if(respIdx === null) return;
+        total += (respIdx === q.correctIndex) ? Number(q.points||0) : 0;
+      });
+      return total;
+    }
+    function maxPossivel(){
+      return quiz.reduce((acc,q)=> acc + Number(q.points||0), 0);
+    }
+    function premioPara(total){
+      for(const p of premios){ if(total <= p.max) return p.texto; }
+      return premios[premios.length-1].texto;
+    }
+
+    function mostrarResultado(){
+      const total = calcularPontuacao();
+      const max = maxPossivel();
+      const premio = premioPara(total);
+
+      perguntaEl.innerHTML = '';
+      pontosEl.innerHTML   = '';
+      opcoesEl.innerHTML   = '';
+      controlesEl.innerHTML= '';
+
+      const box = document.createElement('div');
+      box.className = 'resultado';
+
+      const placar = document.createElement('div');
+      placar.className = 'placar';
+      placar.textContent = `Sua pontuação: ${total} de ${max}`;
+
+      const premioEl = document.createElement('div');
+      premioEl.className = 'premio';
+      premioEl.innerHTML = `<span class="medal">🎁</span> Prêmio: <b>${premio}</b>`;
+
+      const restart = document.createElement('button');
+      restart.className = 'btn-restart';
+      restart.textContent = 'Reiniciar';
+      restart.addEventListener('click', reiniciar);
+
+      box.appendChild(placar);
+      box.appendChild(premioEl);
+      box.appendChild(restart);
+      opcoesEl.appendChild(box);
+      progressoEl.textContent = 'Resultado';
+
+      startFireworks(4500);
+    }
+
+    function reiniciar(){
+      stopFireworks();
+      for(let i=0;i<respostas.length;i++) respostas[i] = null;
+      atual = 0;
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
